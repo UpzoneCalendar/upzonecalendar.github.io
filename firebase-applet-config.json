@@ -3,10 +3,10 @@
   "appId": "1:419232591066:web:5839240de8d87d5066c9e3",
   "apiKey": "AIzaSyAPqhFbR8F877HhRgfqbgNw_6JiOViMJ1A",
   "authDomain": "upzone-calendar.firebaseapp.com",
-  "firestoreDatabaseId": "firestoreDatabaseId": "(default)",
+  "firestoreDatabaseId": "(default)",
   "storageBucket": "upzone-calendar.firebasestorage.app",
   "messagingSenderId": "419232591066",
   "measurementId": "",
-  "oAuthClientId": "806543083259-40b3h3flfij0go7thbhfip1agso9tdpj.apps.googleusercontent.com",
-  "recaptchaSiteKey": "",
+  "oAuthClientId": "806543083259-40b3h3f1fij0go7thbhfip1agso9tdpj.apps.googleusercontent.com",
+  "recaptchaSiteKey": ""
 }
