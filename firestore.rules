@@ -1,0 +1,195 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net — default deny all paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Global Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isEmailVerified() && request.auth.token.email == 'asylumrozs@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isEmailVerified() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidDesignTask(data) {
+      return data.keys().hasAll([
+        'title',
+        'date',
+        'platform',
+        'type',
+        'description',
+        'status',
+        'priority',
+        'notes',
+        'postUrl',
+        'isPublic',
+        'createdBy',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'title',
+        'date',
+        'platform',
+        'type',
+        'description',
+        'status',
+        'priority',
+        'notes',
+        'postUrl',
+        'isPublic',
+        'createdBy',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+      data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+      data.platform is string && data.platform.size() <= 32 &&
+        data.platform in ['Instagram', 'TikTok', 'Facebook', 'Portfolio', 'Other'] &&
+      data.type is string && data.type.size() <= 32 &&
+        data.type in ['Post', 'Reels', 'Story', 'Portfolio', 'Practice', 'Other'] &&
+      data.description is string && data.description.size() <= 2000 &&
+      data.status is string && data.status.size() <= 16 &&
+        data.status in ['Todo', 'Done'] &&
+      data.priority is string && data.priority.size() <= 16 &&
+        data.priority in ['Low', 'Medium', 'High'] &&
+      data.notes is string && data.notes.size() <= 2000 &&
+      data.postUrl is string && data.postUrl.size() <= 500 &&
+        (data.postUrl == '' || data.postUrl.matches('^https?://.+')) &&
+      data.isPublic is bool &&
+      data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['role', 'addedBy', 'createdAt']) &&
+        data.keys().hasOnly(['role', 'addedBy', 'createdAt']) &&
+        data.role is string && data.role.size() <= 16 && data.role == 'admin' &&
+        data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidCalendarMetadata(data) {
+      return data.keys().hasAll(['seeded', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['seeded', 'updatedBy', 'updatedAt']) &&
+        data.seeded is bool &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection: /tasks/{taskId} ---
+    // Public View-Only read for tasks where isPublic == true; strictly Admin-only writes
+    match /tasks/{taskId} {
+      allow get: if isValidId(taskId) && (existing().isPublic == true || isAdmin());
+      allow list: if existing().isPublic == true || isBootstrappedAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidId(taskId) &&
+        isValidDesignTask(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isSignedIn() &&
+        isValidId(taskId) &&
+        isValidDesignTask(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin() && (
+          // Action: Toggle Checklist Status
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+          // Action: Drag-and-Drop Reschedule
+          incoming().diff(existing()).affectedKeys().hasOnly(['date', 'updatedAt']) ||
+          // Action: Full Task Edit by Admin
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'date',
+            'platform',
+            'type',
+            'description',
+            'status',
+            'priority',
+            'notes',
+            'postUrl',
+            'isPublic',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isSignedIn() && isValidId(taskId) && isAdmin();
+    }
+
+    // --- Collection: /admins/{adminUid} ---
+    // Strict RBAC allowlist — no self-assignment, no listing
+    match /admins/{adminUid} {
+      allow get: if isEmailVerified() &&
+        isValidId(adminUid) &&
+        (request.auth.uid == adminUid || isBootstrappedAdmin());
+      allow list: if false;
+
+      allow create: if isBootstrappedAdmin() &&
+        isValidId(adminUid) &&
+        isValidAdminUser(incoming()) &&
+        incoming().addedBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isBootstrappedAdmin() && isValidId(adminUid);
+    }
+
+    // --- Collection: /metadata/{docId} ---
+    // Admin-only workspace metadata (e.g. initial seed tracker)
+    match /metadata/{docId} {
+      allow get: if isSignedIn() && isValidId(docId) && isAdmin();
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isValidId(docId) &&
+        isValidCalendarMetadata(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isSignedIn() &&
+        isValidId(docId) &&
+        isValidCalendarMetadata(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['seeded', 'updatedBy', 'updatedAt']) &&
+        isAdmin();
+
+      allow delete: if false;
+    }
+  }
+}

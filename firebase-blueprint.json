@@ -1,0 +1,156 @@
+{
+  "entities": {
+    "DesignTask": {
+      "title": "DesignTask",
+      "description": "A scheduled design content calendar task readable publicly in View-Only mode and writable exclusively by verified administrators.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Title of the design content or activity."
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Scheduled calendar date in YYYY-MM-DD format."
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["Instagram", "TikTok", "Facebook", "Portfolio", "Other"],
+          "description": "Target publishing platform."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["Post", "Reels", "Story", "Portfolio", "Practice", "Other"],
+          "description": "Content format or activity type."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Creative brief or task description."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Todo", "Done"],
+          "description": "Completion status of the task."
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["Low", "Medium", "High"],
+          "description": "Priority level of the task."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Additional production or revision notes."
+        },
+        "postUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^(|https?://.+)$",
+          "description": "Optional published post URL."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Marks the task as visible to public View-Only visitors."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "UID of the administrator who created the task."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the task was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the task was last updated."
+        }
+      },
+      "required": [
+        "title",
+        "date",
+        "platform",
+        "type",
+        "description",
+        "status",
+        "priority",
+        "notes",
+        "postUrl",
+        "isPublic",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Trusted administrator membership marker document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Administrator role identifier."
+        },
+        "addedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "UID of the bootstrapped admin who granted access."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin membership was granted."
+        }
+      },
+      "required": ["role", "addedBy", "createdAt"]
+    },
+    "CalendarMetadata": {
+      "title": "CalendarMetadata",
+      "description": "Administrative metadata tracking initial schedule seeding.",
+      "type": "object",
+      "properties": {
+        "seeded": {
+          "type": "boolean",
+          "description": "Indicates whether starter schedule data has already been seeded."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "UID of the administrator who last updated metadata."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last metadata update."
+        }
+      },
+      "required": ["seeded", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/DesignTask" },
+      "description": "Design Content Calendar tasks readable by public View-Only visitors (where isPublic == true) and writable exclusively by verified administrators."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role allowlist keyed by Firebase Auth UID; strictly controlled by the bootstrapped admin."
+    },
+    "/metadata/{docId}": {
+      "schema": { "$ref": "#/entities/CalendarMetadata" },
+      "description": "Calendar workspace metadata readable and writable only by verified administrators."
+    }
+  }
+}
